@@ -13,6 +13,13 @@ import android.widget.Toast;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.app.AlertDialog;
+import android.net.Uri;
+import org.json.JSONObject;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 public class MainActivity extends Activity {
     private TextView status;
@@ -67,8 +74,57 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Log copied", Toast.LENGTH_SHORT).show();
         });
         root.addView(copy);
+        Button update = new Button(this);
+        update.setText("Check update");
+        update.setOnClickListener(v -> checkUpdate(true));
+        root.addView(update);
         setContentView(root);
         handler.post(tick);
+        checkUpdate(false);
+    }
+
+    private long currentVersionCode() {
+        try {
+            if (Build.VERSION.SDK_INT >= 28)
+                return getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode();
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Exception e) { return 0; }
+    }
+
+    private void checkUpdate(boolean manual) {
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(
+                    "https://github.com/skynight137/adb-relay/releases/download/dev/update.json").openConnection();
+                c.setConnectTimeout(10000); c.setReadTimeout(10000);
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()))) {
+                    String line; while ((line = r.readLine()) != null) sb.append(line);
+                }
+                JSONObject j = new JSONObject(sb.toString());
+                long latest = j.getLong("versionCode");
+                String name = j.optString("versionName", "");
+                String apkUrl = j.getString("apkUrl");
+                long current = currentVersionCode();
+                handler.post(() -> {
+                    if (latest > current) {
+                        new AlertDialog.Builder(this)
+                            .setTitle("Update available")
+                            .setMessage("AdbRelay " + name + " (build " + latest + ") is available. Current build " + current + ".")
+                            .setPositiveButton("Download", (d, w) ->
+                                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))))
+                            .setNegativeButton("Later", null)
+                            .show();
+                    } else if (manual) {
+                        Toast.makeText(this, "Already latest (build " + current + ")", Toast.LENGTH_SHORT).show();
+                    }
+                });
+            } catch (Exception e) {
+                RelayLog.log("update", "check failed: " + e);
+                if (manual) handler.post(() ->
+                    Toast.makeText(this, "Check update failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }).start();
     }
 
     private void refreshToggle() {
@@ -78,7 +134,8 @@ public class MainActivity extends Activity {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             refreshToggle();
-            status.setText("Wi-Fi IP: " + RelayService.detectWifiIp()
+            status.setText("Version build: " + currentVersionCode()
+                    + "\nWi-Fi IP: " + RelayService.detectWifiIp()
                     + "\nRunning: " + RelayService.running
                     + "\nBound ports: " + RelayService.boundCount
                     + "\nTarget: " + RelayService.targetIp
