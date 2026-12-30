@@ -1,5 +1,6 @@
 name: dependabot-auto-merge
-on: pull_request
+on:
+  workflow_dispatch:
 permissions:
   contents: write
   pull-requests: write
