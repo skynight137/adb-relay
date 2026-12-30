@@ -1,0 +1,62 @@
+package com.xi.adbrelay;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+public class MainActivity extends Activity {
+    private TextView status;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    @Override protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+        }
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(48, 48, 48, 48);
+        TextView title = new TextView(this);
+        title.setText("AdbRelay");
+        title.setTextSize(28);
+        root.addView(title);
+        status = new TextView(this);
+        status.setTextSize(16);
+        root.addView(status);
+        Button start = new Button(this);
+        start.setText("Start relay");
+        start.setOnClickListener(v -> {
+            Intent i = new Intent(this, RelayService.class);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+        });
+        root.addView(start);
+        Button stop = new Button(this);
+        stop.setText("Stop relay");
+        stop.setOnClickListener(v -> stopService(new Intent(this, RelayService.class)));
+        root.addView(stop);
+        setContentView(root);
+        handler.post(tick);
+    }
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            status.setText("Wi-Fi IP: " + RelayService.detectWifiIp()
+                    + "\nRunning: " + RelayService.running
+                    + "\nBound ports: " + RelayService.boundCount
+                    + "\nTarget: " + RelayService.targetIp
+                    + "\nRange: 15000-45000 -> same port on Wi-Fi IP");
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    @Override protected void onDestroy() {
+        handler.removeCallbacks(tick);
+        super.onDestroy();
+    }
+}
