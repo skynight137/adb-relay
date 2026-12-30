@@ -83,6 +83,10 @@ public class MainActivity extends Activity {
         checkUpdate(false);
     }
 
+    private String versionName() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        catch (Exception e) { return "?"; }
+    }
     private long currentVersionCode() {
         try {
             if (Build.VERSION.SDK_INT >= 28)
@@ -134,7 +138,7 @@ public class MainActivity extends Activity {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             refreshToggle();
-            status.setText("Version build: " + currentVersionCode()
+            status.setText("Version: " + versionName() + " (build " + currentVersionCode() + ")"
                     + "\nWi-Fi IP: " + RelayService.detectWifiIp()
                     + "\nRunning: " + RelayService.running
                     + "\nBound ports: " + RelayService.boundCount
