@@ -16,6 +16,7 @@ import android.content.Context;
 
 public class MainActivity extends Activity {
     private TextView status;
+    private Button toggle;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -34,17 +35,18 @@ public class MainActivity extends Activity {
         status = new TextView(this);
         status.setTextSize(16);
         root.addView(status);
-        Button start = new Button(this);
-        start.setText("Start relay");
-        start.setOnClickListener(v -> {
-            Intent i = new Intent(this, RelayService.class);
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+        toggle = new Button(this);
+        toggle.setOnClickListener(v -> {
+            if (RelayService.running) {
+                stopService(new Intent(this, RelayService.class));
+            } else {
+                Intent i = new Intent(this, RelayService.class);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+            }
+            handler.postDelayed(this::refreshToggle, 300);
         });
-        root.addView(start);
-        Button stop = new Button(this);
-        stop.setText("Stop relay");
-        stop.setOnClickListener(v -> stopService(new Intent(this, RelayService.class)));
-        root.addView(stop);
+        root.addView(toggle);
+        refreshToggle();
         Button export = new Button(this);
         export.setText("Export log");
         export.setOnClickListener(v -> {
@@ -69,8 +71,13 @@ public class MainActivity extends Activity {
         handler.post(tick);
     }
 
+    private void refreshToggle() {
+        if (toggle != null) toggle.setText(RelayService.running ? "Stop relay" : "Start relay");
+    }
+
     private final Runnable tick = new Runnable() {
         @Override public void run() {
+            refreshToggle();
             status.setText("Wi-Fi IP: " + RelayService.detectWifiIp()
                     + "\nRunning: " + RelayService.running
                     + "\nBound ports: " + RelayService.boundCount
