@@ -118,32 +118,56 @@ public class RelayService extends Service {
                             client.configureBlocking(false);
                             SocketChannel upstream = SocketChannel.open();
                             upstream.configureBlocking(false);
-                            upstream.connect(new InetSocketAddress(targetIp, port));
+                            boolean connected;
+                            try {
+                                connected = upstream.connect(new InetSocketAddress(targetIp, port));
+                            } catch (IOException e) {
+                                try { client.close(); } catch (IOException ignored) {}
+                                try { upstream.close(); } catch (IOException ignored) {}
+                                continue;
+                            }
                             pairs.put(client, upstream);
                             pairs.put(upstream, client);
-                            client.register(selector, SelectionKey.OP_READ);
-                            upstream.register(selector, SelectionKey.OP_CONNECT | SelectionKey.OP_READ);
+                            if (connected) {
+                                client.register(selector, SelectionKey.OP_READ);
+                                upstream.register(selector, SelectionKey.OP_READ);
+                            } else {
+                                // Hold client reads until upstream connect completes;
+                                // writing earlier throws NotYetConnectedException.
+                                client.register(selector, 0);
+                                upstream.register(selector, SelectionKey.OP_CONNECT);
+                            }
                         } else if (key.isConnectable()) {
                             SocketChannel ch = (SocketChannel) key.channel();
-                            try { ch.finishConnect(); } catch (IOException e) { closePair(pairs, ch); continue; }
+                            boolean done;
+                            try { done = ch.finishConnect(); }
+                            catch (IOException | RuntimeException e) { closePair(pairs, ch); continue; }
+                            if (!done) continue;
                             key.interestOps(SelectionKey.OP_READ);
+                            SocketChannel peer = pairs.get(ch);
+                            if (peer != null) {
+                                SelectionKey peerKey = peer.keyFor(selector);
+                                if (peerKey != null && peerKey.isValid()) {
+                                    peerKey.interestOps(SelectionKey.OP_READ);
+                                }
+                            }
                         } else if (key.isReadable()) {
                             SocketChannel ch = (SocketChannel) key.channel();
                             SocketChannel peer = pairs.get(ch);
                             buf.clear();
                             int read;
                             try { read = ch.read(buf); } catch (IOException e) { read = -1; }
-                            if (read < 0 || peer == null) { closePair(pairs, ch); continue; }
+                            if (read < 0 || peer == null || !peer.isConnected()) { closePair(pairs, ch); continue; }
                             buf.flip();
                             while (buf.hasRemaining()) {
                                 try { if (peer.write(buf) == 0) break; }
-                                catch (IOException e) { closePair(pairs, ch); break; }
+                                catch (IOException | RuntimeException e) { closePair(pairs, ch); break; }
                             }
                         }
-                    } catch (IOException ignored) {}
+                    } catch (IOException | RuntimeException ignored) {}
                 }
             }
-        } catch (IOException ignored) {
+        } catch (IOException | RuntimeException ignored) {
         } finally {
             boundCount = 0;
         }
