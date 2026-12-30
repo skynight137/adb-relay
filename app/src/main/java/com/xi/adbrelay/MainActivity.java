@@ -9,6 +9,10 @@ import android.os.Looper;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 
 public class MainActivity extends Activity {
     private TextView status;
@@ -16,6 +20,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        RelayLog.init(this);
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
         }
@@ -40,6 +45,26 @@ public class MainActivity extends Activity {
         stop.setText("Stop relay");
         stop.setOnClickListener(v -> stopService(new Intent(this, RelayService.class)));
         root.addView(stop);
+        Button export = new Button(this);
+        export.setText("Export log");
+        export.setOnClickListener(v -> {
+            String log = RelayLog.readAll();
+            if (log.length() > 200000) log = log.substring(log.length() - 200000);
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType("text/plain");
+            share.putExtra(Intent.EXTRA_SUBJECT, "AdbRelay log");
+            share.putExtra(Intent.EXTRA_TEXT, log);
+            startActivity(Intent.createChooser(share, "Export log"));
+        });
+        root.addView(export);
+        Button copy = new Button(this);
+        copy.setText("Copy log");
+        copy.setOnClickListener(v -> {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("AdbRelay log", RelayLog.readAll()));
+            Toast.makeText(this, "Log copied", Toast.LENGTH_SHORT).show();
+        });
+        root.addView(copy);
         setContentView(root);
         handler.post(tick);
     }
@@ -50,7 +75,8 @@ public class MainActivity extends Activity {
                     + "\nRunning: " + RelayService.running
                     + "\nBound ports: " + RelayService.boundCount
                     + "\nTarget: " + RelayService.targetIp
-                    + "\nRange: 15000-45000 -> same port on Wi-Fi IP");
+                    + "\nRange: 15000-45000 -> same port on Wi-Fi IP"
+                    + "\nLast error: " + RelayLog.lastError);
             handler.postDelayed(this, 1000);
         }
     };

@@ -55,8 +55,10 @@ public class RelayService extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        RelayLog.init(this);
         if (running) return START_STICKY;
         targetIp = detectWifiIp();
+        RelayLog.log("START", "target=" + targetIp + " range=15000-45000");
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("relay", "AdbRelay", NotificationManager.IMPORTANCE_LOW));
         Notification n = new Notification.Builder(this, "relay")
@@ -77,6 +79,7 @@ public class RelayService extends Service {
     }
 
     @Override public void onDestroy() {
+        RelayLog.log("STOP", "bound=" + boundCount + " target=" + targetIp);
         running = false;
         Selector s = selector;
         if (s != null) {
@@ -103,6 +106,7 @@ public class RelayService extends Service {
                 } catch (IOException ignored) {}
             }
             boundCount = bound;
+            RelayLog.log("BOUND", "count=" + bound + " target=" + targetIp);
             while (running) {
                 selector.select(5000);
                 Iterator<SelectionKey> it = selector.selectedKeys().iterator();
@@ -122,6 +126,7 @@ public class RelayService extends Service {
                             try {
                                 connected = upstream.connect(new InetSocketAddress(targetIp, port));
                             } catch (IOException e) {
+                                RelayLog.error("connect-start", port, e);
                                 try { client.close(); } catch (IOException ignored) {}
                                 try { upstream.close(); } catch (IOException ignored) {}
                                 continue;
@@ -129,19 +134,19 @@ public class RelayService extends Service {
                             pairs.put(client, upstream);
                             pairs.put(upstream, client);
                             if (connected) {
-                                client.register(selector, SelectionKey.OP_READ);
-                                upstream.register(selector, SelectionKey.OP_READ);
+                                client.register(selector, SelectionKey.OP_READ, port);
+                                upstream.register(selector, SelectionKey.OP_READ, port);
                             } else {
                                 // Hold client reads until upstream connect completes;
                                 // writing earlier throws NotYetConnectedException.
-                                client.register(selector, 0);
-                                upstream.register(selector, SelectionKey.OP_CONNECT);
+                                client.register(selector, 0, port);
+                                upstream.register(selector, SelectionKey.OP_CONNECT, port);
                             }
                         } else if (key.isConnectable()) {
                             SocketChannel ch = (SocketChannel) key.channel();
                             boolean done;
                             try { done = ch.finishConnect(); }
-                            catch (IOException | RuntimeException e) { closePair(pairs, ch); continue; }
+                            catch (IOException | RuntimeException e) { RelayLog.error("finishConnect", portOf(key), e); closePair(pairs, ch); continue; }
                             if (!done) continue;
                             key.interestOps(SelectionKey.OP_READ);
                             SocketChannel peer = pairs.get(ch);
@@ -161,7 +166,7 @@ public class RelayService extends Service {
                             buf.flip();
                             while (buf.hasRemaining()) {
                                 try { if (peer.write(buf) == 0) break; }
-                                catch (IOException | RuntimeException e) { closePair(pairs, ch); break; }
+                                catch (IOException | RuntimeException e) { RelayLog.error("write", portOf(key), e); closePair(pairs, ch); break; }
                             }
                         }
                     } catch (IOException | RuntimeException ignored) {}
@@ -171,6 +176,11 @@ public class RelayService extends Service {
         } finally {
             boundCount = 0;
         }
+    }
+
+    private int portOf(SelectionKey key) {
+        Object a = key.attachment();
+        return a instanceof Integer ? (Integer) a : -1;
     }
 
     private void closePair(Map<SocketChannel, SocketChannel> pairs, SocketChannel ch) {
