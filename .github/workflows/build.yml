@@ -10,7 +10,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      VERSION_CODE: ${{ github.run_number }}
+      VERSION_CODE: ${{ github.run_number }}0${{ github.run_attempt }}
       VERSION_NAME: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
@@ -25,27 +25,36 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          # Stable signing is mandatory: never silently ship a debug-signed
+          # APK to the dev release (install conflict on every update).
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::KEYSTORE_BASE64 secret missing; refusing to build debug-signed APK"
+            exit 1
           fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
       - name: Build release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_FILE" ]; then gradle assembleRelease --no-daemon; else gradle assembleDebug --no-daemon; fi
+          gradle assembleRelease --no-daemon
+      - name: Verify signing cert
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee cert.txt
+          grep -qi '8efa04365facbb2efb0ecdad740cb721103b7465d205f69bc448f46bb3b52a43' cert.txt
       - name: Stage asset
         if: github.event_name == 'push'
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/AdbRelay-dev.apk 2>/dev/null || cp app/build/outputs/apk/debug/app-debug.apk dist/AdbRelay-dev.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/AdbRelay-dev.apk
           cd dist
           sha256sum AdbRelay-dev.apk > AdbRelay-dev.apk.sha256
           SHA=$(cut -d' ' -f1 AdbRelay-dev.apk.sha256)
           cat > update.json <<EOF
-          {"versionCode": ${{ github.run_number }}, "versionName": "1.0.${{ github.run_number }}", "apkUrl": "https://github.com/${{ github.repository }}/releases/download/dev/AdbRelay-dev.apk", "sha256": "$SHA"}
+          {"versionCode": ${{ github.run_number }}0${{ github.run_attempt }}, "versionName": "1.0.${{ github.run_number }}", "apkUrl": "https://github.com/${{ github.repository }}/releases/download/dev/AdbRelay-dev.apk", "sha256": "$SHA"}
           EOF
           cat update.json
       - name: Publish rolling dev prerelease
