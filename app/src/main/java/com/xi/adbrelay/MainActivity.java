@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             try {
                 HttpURLConnection c = (HttpURLConnection) new URL(
-                    "https://github.com/skynight137/adb-relay/releases/download/dev/update.json").openConnection();
+                    "https://github.com/xi-mobiles/adb-relay/releases/download/dev/update.json").openConnection();
                 c.setConnectTimeout(10000); c.setReadTimeout(10000);
                 StringBuilder sb = new StringBuilder();
                 try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()))) {
