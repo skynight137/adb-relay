@@ -11,6 +11,7 @@ foreground service (dataSync) with a persistent notification instead.
 - Single Start/Stop toggle button, shows bound count + Wi-Fi IP
 - In-app log with crash capture: Export log / Copy log buttons
 - Check update on open + manual button (notify only, you install)
+- Report Issues button opens the GitHub bug form with version + device prefilled
 
 ## Download
 
