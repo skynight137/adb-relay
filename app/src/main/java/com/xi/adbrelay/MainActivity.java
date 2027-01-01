@@ -78,6 +78,23 @@ public class MainActivity extends Activity {
         update.setText("Check update");
         update.setOnClickListener(v -> checkUpdate(true));
         root.addView(update);
+        Button report = new Button(this);
+        report.setText("Report Issues");
+        report.setOnClickListener(v -> {
+            // Prefills the bug form fields (ids version/device in
+            // .github/ISSUE_TEMPLATE/bug_report.yaml).
+            String url = "https://github.com/xi-mobiles/adb-relay/issues/new"
+                    + "?template=bug_report.yaml"
+                    + "&version=" + Uri.encode(versionName())
+                    + "&device=" + Uri.encode(Build.MANUFACTURER + " " + Build.MODEL
+                            + ", Android " + Build.VERSION.RELEASE);
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            } catch (Exception e) {
+                Toast.makeText(this, "Could not open the issue form", Toast.LENGTH_LONG).show();
+            }
+        });
+        root.addView(report);
         setContentView(root);
         handler.post(tick);
         checkUpdate(false);
