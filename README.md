@@ -15,11 +15,11 @@ foreground service (dataSync) with a persistent notification instead.
 ## Download
 
 Rolling dev prerelease:
-<https://github.com/skynight137/adb-relay/releases/download/dev/AdbRelay-dev.apk>
+<https://github.com/xi-mobiles/adb-relay/releases/download/dev/AdbRelay-dev.apk>
 (+ `AdbRelay-dev.apk.sha256`, `update.json` in the same release)
 
 Obtainium: add app from URL
-`https://github.com/skynight137/adb-relay`, track the `dev` prerelease,
+`https://github.com/xi-mobiles/adb-relay`, track the `dev` prerelease,
 APK filter `AdbRelay-dev.apk`.
 
 ## Signing / install conflict
